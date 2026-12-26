@@ -4,25 +4,33 @@
 <meta name="theme-color" content="#10233f">
 <link rel="manifest" href="manifest.json"><title>My TV Guide</title>
 <style>
-:root{--bg:#f3f6fb;--fg:#10233f;--dim:#56657d;--line:#cdd6e4;--hi:#ffc629}
-@media(prefers-color-scheme:dark){:root{--bg:#10233f;--fg:#eef3fc;--dim:#a8b7d1;--line:#2b4268}}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
-header{position:sticky;top:0;max-height:90vh;overflow:auto;background:var(--bg);padding:12px;border-bottom:3px solid var(--hi)}
-input,button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:8px}
-input{box-sizing:border-box;width:100%;margin-top:8px}
-article{display:grid;grid-template-columns:44px 1fr 40px;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
-article>div{min-width:0;cursor:pointer}
-small,p{color:var(--dim);margin:2px 0}
-.bar{height:4px;background:var(--line);margin:4px 0}.bar i{display:block;height:4px;background:var(--hi)}
-.star{border:0;font-size:22px}
-select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
-details p{margin:8px 0}summary{padding:8px 0;cursor:pointer}
-:root[data-theme=light]{--bg:#f3f6fb;--fg:#10233f;--dim:#56657d;--line:#cdd6e4}
-:root[data-theme=dark]{--bg:#10233f;--fg:#eef3fc;--dim:#a8b7d1;--line:#2b4268}
+:root{--bg:#eef2fb;--card:#fff;--fg:#17213a;--dim:#5b6785;--line:#dbe2f1;--hi:#ff9f1c;--accent:#4453d6}
+@media(prefers-color-scheme:dark){:root{--bg:#12162b;--card:#1d2342;--fg:#f0f2ff;--dim:#aab2d5;--line:#323a63;--accent:#8d9bff}}
+:root[data-theme=light]{--bg:#eef2fb;--card:#fff;--fg:#17213a;--dim:#5b6785;--line:#dbe2f1;--accent:#4453d6}
+:root[data-theme=dark]{--bg:#12162b;--card:#1d2342;--fg:#f0f2ff;--dim:#aab2d5;--line:#323a63;--accent:#8d9bff}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;max-height:90vh;overflow:auto;background:var(--card);padding:14px 14px 6px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px #0002}
+header>b{font-size:1.4em;margin-right:8px}
+input,button,select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:9px 14px}
+input[type=search]{box-sizing:border-box;width:100%;margin:10px 0 8px}
+input[type=checkbox]{width:20px;height:20px;vertical-align:middle;accent-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent)}
+header p{display:inline-block;margin:8px 8px 0 0!important;color:var(--dim)}
+details p{display:block}summary{padding:10px 0;cursor:pointer;color:var(--accent);font-weight:600}
+main{padding:6px 10px;max-width:640px;margin:auto}
+article{display:grid;grid-template-columns:52px 1fr 44px;gap:10px;margin:10px 0;padding:14px 10px;background:var(--card);border-radius:18px;box-shadow:0 2px 8px #0001}
+article>div{min-width:0;cursor:pointer;overflow-wrap:anywhere}
+article>small{align-self:start;text-align:center;background:var(--accent);color:var(--card);border-radius:12px;padding:8px 2px;font-weight:700}
+article>small:empty{visibility:hidden}
+article b{font-size:1.08em}
+small,p{color:var(--dim);margin:4px 0}
+.bar{height:6px;border-radius:9px;background:var(--line);margin:8px 0;overflow:hidden}.bar i{display:block;height:6px;background:var(--hi)}
+.star{border:0;background:none;padding:0;font-size:26px;align-self:start;color:var(--hi)}
 </style></head><body>
-<header><b>My TV Guide</b> <small id="st">Loading…</small>
+<header><b>📺 My TV Guide</b> <small id="st">Loading…</small>
 <input id="q" type="search" placeholder="Search channel or programme">
 <input id="fav" type="checkbox" style="width:auto"> <label for="fav">Favourites only</label>
+<p style="margin:8px 0 0">Day <select id="day"></select></p>
 <p style="margin:8px 0 0">Country <select id="country"><option value="">All countries</option></select></p>
 <details><summary>Options</summary>
 <p>Show <select id="type"><option value="all">TV and radio</option><option value="tv">TV only</option><option value="radio">Radio only</option></select></p>
@@ -60,7 +68,7 @@ function draw(){
     const radio=String(c.c).startsWith('0');
     if(hidden.includes(c.n)||(t==='tv'&&radio)||(t==='radio'&&!radio)||($('hd').checked&&!/HD\b/.test(c.n)))return false;
     if($('fav').checked&&!favs.includes(c.n))return false;
-    return !q||c.n.toLowerCase().includes(q)||c.p.some(p=>p[0]+p[1]>now&&p[2].toLowerCase().includes(q));
+    return !q||+$('day').value||c.n.toLowerCase().includes(q)||c.p.some(p=>p[0]+p[1]>now&&p[2].toLowerCase().includes(q));
   }).map(c=>{
     const up=c.p.filter(p=>p[0]+p[1]>now),a=up[0]&&up[0][0]<=now?up[0]:null;
     const rest=a?up.slice(1):up;
@@ -68,10 +76,25 @@ function draw(){
     let h=a?`<b>${esc(a[2])}</b><div class="bar"><i style="width:${(now-a[0])/a[1]*100}%"></i></div>`:'<b>No listing now</b>';
     if(rest[0])h+=`<p>${hm(rest[0][0])} ${esc(rest[0][2])}</p>`;
     if(hit)h+=`<p>Match: ${new Date(hit[0]*1000).toLocaleDateString([], {weekday:'short'})} ${hm(hit[0])} ${esc(hit[2])}</p>`;
+    const d=+$('day').value;
+    if(d){
+      const from=new Date();from.setHours(0,0,0,0);from.setDate(from.getDate()+d);
+      const to=new Date(from);to.setDate(to.getDate()+1);
+      let list=c.p.filter(p=>p[0]>=from/1000&&p[0]<to/1000);
+      if(q&&!c.n.toLowerCase().includes(q))list=list.filter(p=>p[2].toLowerCase().includes(q));
+      if(!list.length)return q&&!c.n.toLowerCase().includes(q)?'':row(c,'<p>No listings for this day</p>');
+      let d_=(open===c.n?list:list.slice(0,4)).map(p=>`<p>${hm(p[0])} ${esc(p[2])}</p>`).join('');
+      if(open===c.n)d_+='<p><button class="hide">Hide this channel</button></p>';
+      else if(list.length>4)d_+='<p><b>Tap for the whole day</b></p>';
+      return row(c,d_);
+    }
     if(open===c.n)h+=(a?`<p>${esc(a[3])}</p>`:'')+rest.slice(1,15).map(p=>`<p>${hm(p[0])} ${esc(p[2])}</p>`).join('')+'<p><button class="hide">Hide this channel</button></p>';
+    return row(c,h);
+  }).join('')||'<p style="padding:12px">No channels to show. Clear the search, pick another day or change your Options.</p>';
+}
+function row(c,h){
     const f=favs.includes(c.n);
     return `<article data-n="${esc(c.n)}"><small>${esc(c.c)}</small><div><small>${esc(c.n)}</small><br>${h}</div><button class="star" aria-label="Favourite">${f?'★':'☆'}</button></article>`;
-  }).join('')||'<p style="padding:12px">No channels to show. Clear the search or change your Options.</p>';
 }
 $('list').onclick=e=>{
   const row=e.target.closest('article');if(!row)return;
@@ -85,6 +108,11 @@ $('list').onclick=e=>{
   draw();
 };
 $('q').oninput=draw;
+$('day').innerHTML=[...Array(8).keys()].map(i=>{
+  const d=new Date();d.setDate(d.getDate()+i);
+  return `<option value="${i}">${i===0?'Now':i===1?'Tomorrow':d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})}</option>`;
+}).join('');
+$('day').onchange=()=>{open=null;draw();scrollTo(0,0)};
 opts.forEach(k=>$(k).onchange=apply);
 $('unhide').onclick=()=>{hidden=[];save('hidden',hidden);draw()};
 apply();

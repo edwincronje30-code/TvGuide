@@ -30,8 +30,8 @@ def xmltv(code):
         if not ch or not e.get("stop"):
             continue
         start, stop = when(e.get("start")), when(e.get("stop"))
-        if stop > now - 21600 and start < now + 259200:
-            ch["p"].append([start, stop - start, e.findtext("title", ""), e.findtext("desc", "")[:160]])
+        if stop > now - 21600 and start < now + 691200:
+            ch["p"].append([start, stop - start, e.findtext("title", ""), e.findtext("desc", "")[:100] if start < now + 172800 else ""])
     for ch in found.values():
         ch["p"].sort()
     words = KEEP.get(code)
@@ -55,7 +55,7 @@ for s in get(f"{BASE}/services/{REGION}")["services"]:
 
 ids = list(channels)
 today = datetime.now(timezone.utc)
-for offset in (-1, 0, 1, 2):
+for offset in range(-1, 8):
     day = (today + timedelta(days=offset)).strftime("%Y%m%d")
     for i in range(0, len(ids), 10):
         data = get(f"{BASE}/schedule/{day}/{','.join(ids[i:i+10])}")
@@ -65,7 +65,7 @@ for offset in (-1, 0, 1, 2):
                 continue
             for e in block.get("events", []):
                 if "st" in e and "d" in e:
-                    ch["p"][e["st"]] = [e["st"], e["d"], e.get("t", ""), e.get("sy", "")[:160]]
+                    ch["p"][e["st"]] = [e["st"], e["d"], e.get("t", ""), e.get("sy", "")[:100] if e["st"] < time.time() + 172800 else ""]
         time.sleep(0.3)
 
 out = [{"n": c["n"], "c": c["c"], "k": "GB", "p": [c["p"][k] for k in sorted(c["p"])]}
