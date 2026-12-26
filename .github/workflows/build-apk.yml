@@ -1,0 +1,79 @@
+name: Build TV Guide APK
+
+# Manual only: Actions tab > Build TV Guide APK > Run workflow.
+# Uses Google's Bubblewrap (locally on GitHub's runners) instead of PWABuilder,
+# so a PWABuilder server error (500) cannot block the APK.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BUBBLEWRAP_CLI: "@bubblewrap/cli@1.27.0"
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Configure Bubblewrap to use the runner's Java and Android SDK
+        run: |
+          ln -sfn "$ANDROID_HOME/cmdline-tools/latest/bin" "$ANDROID_HOME/bin"
+          mkdir -p ~/.bubblewrap
+          jq -n --arg jdkPath "$JAVA_HOME" --arg androidSdkPath "$ANDROID_HOME" \
+            '{ jdkPath: $jdkPath, androidSdkPath: $androidSdkPath }' > ~/.bubblewrap/config.json
+          npm install -g "$BUBBLEWRAP_CLI"
+
+      - name: Signing key (reuse the secret if set, otherwise create a new one)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android.keystore
+            echo "Using saved signing key from secrets."
+          else
+            keytool -genkeypair -keystore android.keystore -alias android \
+              -keyalg RSA -keysize 2048 -validity 20000 \
+              -storepass "${KEYSTORE_PASSWORD:-android}" -keypass "${KEYSTORE_PASSWORD:-android}" \
+              -dname "CN=TV Guide, OU=Personal, O=TV Guide, L=Cape Town, ST=Western Cape, C=ZA"
+            echo "Created a new signing key. It is uploaded with this run - download and keep it."
+          fi
+
+      - name: Generate the Android project and build the signed APK
+        run: |
+          bubblewrap update --skipVersionUpgrade --manifest=twa-manifest.json --directory=dist
+          cd dist
+          BUBBLEWRAP_KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD:-android}" \
+          BUBBLEWRAP_KEY_PASSWORD="${KEYSTORE_PASSWORD:-android}" \
+            bubblewrap build --skipPwaValidation \
+              --manifest=../twa-manifest.json \
+              --signingKeyPath=../android.keystore \
+              --signingKeyAlias=android
+
+      - name: Upload the APK (and bundle) for download
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-guide-apk
+          path: |
+            dist/app-release-signed.apk
+            dist/app-release-bundle.aab
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Upload the signing key so future updates keep the same signature
+        uses: actions/upload-artifact@v4
+        with:
+          name: tv-guide-signing-key-keep-this
+          path: android.keystore
+          retention-days: 90
+          if-no-files-found: ignore
