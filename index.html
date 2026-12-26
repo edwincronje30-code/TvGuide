@@ -23,6 +23,7 @@ details p{margin:8px 0}summary{padding:8px 0;cursor:pointer}
 <header><b>My TV Guide</b> <small id="st">Loading…</small>
 <input id="q" type="search" placeholder="Search channel or programme">
 <input id="fav" type="checkbox" style="width:auto"> <label for="fav">Favourites only</label>
+<p style="margin:8px 0 0">Country <select id="country"><option value="">All countries</option></select></p>
 <details><summary>Options</summary>
 <p>Show <select id="type"><option value="all">TV and radio</option><option value="tv">TV only</option><option value="radio">Radio only</option></select></p>
 <p><label><input id="hd" type="checkbox"> HD channels only</label></p>
@@ -55,6 +56,7 @@ function draw(){
   if(by==='name')sorted.sort((a,b)=>a.n.localeCompare(b.n));
   if(by==='fav')sorted.sort((a,b)=>favs.includes(b.n)-favs.includes(a.n));
   $('list').innerHTML=sorted.filter(c=>{
+    if($('country').value&&(c.k||'GB')!==$('country').value)return false;
     const radio=String(c.c).startsWith('0');
     if(hidden.includes(c.n)||(t==='tv'&&radio)||(t==='radio'&&!radio)||($('hd').checked&&!/HD\b/.test(c.n)))return false;
     if($('fav').checked&&!favs.includes(c.n))return false;
@@ -86,9 +88,16 @@ $('q').oninput=draw;
 opts.forEach(k=>$(k).onchange=apply);
 $('unhide').onclick=()=>{hidden=[];save('hidden',hidden);draw()};
 apply();
+const label=k=>{try{return new Intl.DisplayNames(['en'],{type:'region'}).of(k)}catch(e){return k}};
+function countries(){
+  let want='';try{want=localStorage.getItem('country')||''}catch(e){}
+  $('country').innerHTML='<option value="">All countries</option>'+[...new Set(data.map(c=>c.k||'GB'))].map(k=>`<option value="${esc(k)}">${esc(label(k))}</option>`).join('');
+  $('country').value=want;if($('country').selectedIndex<0)$('country').value='';
+}
+$('country').onchange=()=>{try{localStorage.setItem('country',$('country').value)}catch(e){}draw()};
 function load(){
   fetch('https://raw.githubusercontent.com/edwincronje30-code/TvGuide/main/guide.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(g=>{
-    data=g.channels;$('st').textContent='Updated '+new Date(g.updated*1000).toLocaleDateString();draw();
+    data=g.channels;countries();$('st').textContent='Updated '+new Date(g.updated*1000).toLocaleDateString();draw();
   }).catch(()=>$('st').textContent='No guide yet. Run the update on GitHub, then reopen.');
 }
 load();setInterval(draw,60000);

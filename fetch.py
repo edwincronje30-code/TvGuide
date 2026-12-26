@@ -1,9 +1,42 @@
 """Downloads Sky UK listings and saves them as guide.json (unofficial Sky source)."""
-import json, time, urllib.request
+import gzip, json, re, time, urllib.request
+import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 
 BASE = "https://awk.epgsky.com/hawk/linear"
 REGION = "4101/1"  # London HD
+# Add countries here, e.g. ["ZA", "NZ", "AU"]. Sky UK is always included.
+COUNTRIES = ["ZA", "US"]
+# For big countries, keep only channels whose names contain these words.
+KEEP = {"US": ["ABC", "CBS", "NBC", "FOX", "PBS", "CNN", "ESPN", "HBO", "TNT", "TBS",
+               "Discovery", "History", "National Geographic", "Disney", "Nickelodeon",
+               "Cartoon Network", "Comedy Central", "AMC", "MTV", "Hallmark"]}
+
+def xmltv(code):
+    """Channels for one country from epg.pw."""
+    url = f"https://epg.pw/xmltv/epg_{code}.xml.gz"
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=120) as r:
+        raw = r.read()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    root = ET.fromstring(raw)
+    found = {c.get("id"): {"n": c.findtext("display-name", ""), "c": "", "k": code, "p": []}
+             for c in root.findall("channel")}
+    now = time.time()
+    when = lambda t: int(datetime.strptime(t, "%Y%m%d%H%M%S %z").timestamp())
+    for e in root.findall("programme"):
+        ch = found.get(e.get("channel"))
+        if not ch or not e.get("stop"):
+            continue
+        start, stop = when(e.get("start")), when(e.get("stop"))
+        if stop > now - 21600 and start < now + 259200:
+            ch["p"].append([start, stop - start, e.findtext("title", ""), e.findtext("desc", "")[:160]])
+    for ch in found.values():
+        ch["p"].sort()
+    words = KEEP.get(code)
+    rx = re.compile(r"\b(" + "|".join(map(re.escape, words)) + r")\b", re.I) if words else None
+    return [c for c in found.values() if c["p"] and (not rx or rx.search(c["n"]))][:400]
 
 def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -35,11 +68,18 @@ for offset in (-1, 0, 1, 2):
                     ch["p"][e["st"]] = [e["st"], e["d"], e.get("t", ""), e.get("sy", "")[:160]]
         time.sleep(0.3)
 
-out = [{"n": c["n"], "c": c["c"], "p": [c["p"][k] for k in sorted(c["p"])]}
+out = [{"n": c["n"], "c": c["c"], "k": "GB", "p": [c["p"][k] for k in sorted(c["p"])]}
        for c in channels.values() if c["p"]]
 if not out:
     raise SystemExit("No listings received; keeping the old guide.")
 out.sort(key=lambda c: int(c["c"]) if c["c"].isdigit() else 9999)
+for code in COUNTRIES:
+    try:
+        extra = xmltv(code)
+        out += sorted(extra, key=lambda c: c["n"])
+        print(code, len(extra), "channels")
+    except Exception as err:
+        print("Skipped", code, err)
 with open("guide.json", "w") as f:
     json.dump({"updated": int(time.time()), "channels": out}, f, separators=(",", ":"))
 print(len(out), "channels saved")
