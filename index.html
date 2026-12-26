@@ -54,7 +54,7 @@ $('list').onclick=e=>{
 };
 $('q').oninput=$('fav').onchange=draw;
 function load(){
-  fetch('guide.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(g=>{
+  fetch('https://raw.githubusercontent.com/edwincronje30-code/TvGuide/main/guide.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(g=>{
     data=g.channels;$('st').textContent='Updated '+new Date(g.updated*1000).toLocaleDateString();draw();
   }).catch(()=>$('st').textContent='No guide yet. Run the update on GitHub, then reopen.');
 }
