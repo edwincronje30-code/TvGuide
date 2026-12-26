@@ -7,7 +7,7 @@
 :root{--bg:#f3f6fb;--fg:#10233f;--dim:#56657d;--line:#cdd6e4;--hi:#ffc629}
 @media(prefers-color-scheme:dark){:root{--bg:#10233f;--fg:#eef3fc;--dim:#a8b7d1;--line:#2b4268}}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
-header{position:sticky;top:0;background:var(--bg);padding:12px;border-bottom:3px solid var(--hi)}
+header{position:sticky;top:0;max-height:90vh;overflow:auto;background:var(--bg);padding:12px;border-bottom:3px solid var(--hi)}
 input,button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:8px}
 input{box-sizing:border-box;width:100%;margin-top:8px}
 article{display:grid;grid-template-columns:44px 1fr 40px;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
@@ -15,20 +15,48 @@ article>div{min-width:0;cursor:pointer}
 small,p{color:var(--dim);margin:2px 0}
 .bar{height:4px;background:var(--line);margin:4px 0}.bar i{display:block;height:4px;background:var(--hi)}
 .star{border:0;font-size:22px}
+select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px}
+details p{margin:8px 0}summary{padding:8px 0;cursor:pointer}
+:root[data-theme=light]{--bg:#f3f6fb;--fg:#10233f;--dim:#56657d;--line:#cdd6e4}
+:root[data-theme=dark]{--bg:#10233f;--fg:#eef3fc;--dim:#a8b7d1;--line:#2b4268}
 </style></head><body>
 <header><b>My TV Guide</b> <small id="st">Loading…</small>
 <input id="q" type="search" placeholder="Search channel or programme">
-<input id="fav" type="checkbox" style="width:auto"> <label for="fav">Favourites only</label></header>
+<input id="fav" type="checkbox" style="width:auto"> <label for="fav">Favourites only</label>
+<details><summary>Options</summary>
+<p>Show <select id="type"><option value="all">TV and radio</option><option value="tv">TV only</option><option value="radio">Radio only</option></select></p>
+<p><label><input id="hd" type="checkbox"> HD channels only</label></p>
+<p>Sort by <select id="sort"><option value="num">Channel number</option><option value="name">Name</option><option value="fav">Favourites first</option></select></p>
+<p>Text size <select id="size"><option value="16px">Normal</option><option value="19px">Large</option><option value="22px">Extra large</option></select></p>
+<p>Colours <select id="theme"><option value="">Same as phone</option><option value="light">Light</option><option value="dark">Dark</option></select></p>
+<p>Clock <select id="clock"><option value="24">24-hour</option><option value="12">12-hour</option></select></p>
+<p><button id="unhide">Show hidden channels</button></p></details></header>
 <main id="list"></main>
 <script>
 const $=id=>document.getElementById(id);
-let data=[],favs=[],open=null;
+let data=[],favs=[],hidden=[],open=null;
+const opts=['type','hd','sort','size','theme','clock','fav'];
+try{hidden=JSON.parse(localStorage.getItem('hidden'))||[];const o=JSON.parse(localStorage.getItem('opts'))||{};
+  opts.forEach(k=>{if(k in o){const el=$(k);el.type==='checkbox'?el.checked=o[k]:el.value=o[k]}})}catch(e){}
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function apply(){
+  document.body.style.fontSize=$('size').value;
+  document.documentElement.dataset.theme=$('theme').value;
+  save('opts',Object.fromEntries(opts.map(k=>[k,$(k).type==='checkbox'?$(k).checked:$(k).value])));
+  draw();
+}
 try{favs=JSON.parse(localStorage.getItem('favs'))||[]}catch(e){}
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
+const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:$('clock').value==='12'});
 function draw(){
   const now=Date.now()/1000,q=$('q').value.toLowerCase();
-  $('list').innerHTML=data.filter(c=>{
+  const t=$('type').value,by=$('sort').value;
+  const sorted=[...data];
+  if(by==='name')sorted.sort((a,b)=>a.n.localeCompare(b.n));
+  if(by==='fav')sorted.sort((a,b)=>favs.includes(b.n)-favs.includes(a.n));
+  $('list').innerHTML=sorted.filter(c=>{
+    const radio=String(c.c).startsWith('0');
+    if(hidden.includes(c.n)||(t==='tv'&&radio)||(t==='radio'&&!radio)||($('hd').checked&&!/HD\b/.test(c.n)))return false;
     if($('fav').checked&&!favs.includes(c.n))return false;
     return !q||c.n.toLowerCase().includes(q)||c.p.some(p=>p[0]+p[1]>now&&p[2].toLowerCase().includes(q));
   }).map(c=>{
@@ -38,10 +66,10 @@ function draw(){
     let h=a?`<b>${esc(a[2])}</b><div class="bar"><i style="width:${(now-a[0])/a[1]*100}%"></i></div>`:'<b>No listing now</b>';
     if(rest[0])h+=`<p>${hm(rest[0][0])} ${esc(rest[0][2])}</p>`;
     if(hit)h+=`<p>Match: ${new Date(hit[0]*1000).toLocaleDateString([], {weekday:'short'})} ${hm(hit[0])} ${esc(hit[2])}</p>`;
-    if(open===c.n)h+=(a?`<p>${esc(a[3])}</p>`:'')+rest.slice(1,15).map(p=>`<p>${hm(p[0])} ${esc(p[2])}</p>`).join('');
+    if(open===c.n)h+=(a?`<p>${esc(a[3])}</p>`:'')+rest.slice(1,15).map(p=>`<p>${hm(p[0])} ${esc(p[2])}</p>`).join('')+'<p><button class="hide">Hide this channel</button></p>';
     const f=favs.includes(c.n);
     return `<article data-n="${esc(c.n)}"><small>${esc(c.c)}</small><div><small>${esc(c.n)}</small><br>${h}</div><button class="star" aria-label="Favourite">${f?'★':'☆'}</button></article>`;
-  }).join('')||'<p style="padding:12px">No channels to show. Clear the search or untick Favourites only.</p>';
+  }).join('')||'<p style="padding:12px">No channels to show. Clear the search or change your Options.</p>';
 }
 $('list').onclick=e=>{
   const row=e.target.closest('article');if(!row)return;
@@ -49,10 +77,15 @@ $('list').onclick=e=>{
   if(e.target.closest('.star')){
     favs=favs.includes(n)?favs.filter(x=>x!==n):[...favs,n];
     try{localStorage.setItem('favs',JSON.stringify(favs))}catch(e){}
+  }else if(e.target.closest('.hide')){
+    hidden.push(n);save('hidden',hidden);open=null;
   }else open=open===n?null:n;
   draw();
 };
-$('q').oninput=$('fav').onchange=draw;
+$('q').oninput=draw;
+opts.forEach(k=>$(k).onchange=apply);
+$('unhide').onclick=()=>{hidden=[];save('hidden',hidden);draw()};
+apply();
 function load(){
   fetch('https://raw.githubusercontent.com/edwincronje30-code/TvGuide/main/guide.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(g=>{
     data=g.channels;$('st').textContent='Updated '+new Date(g.updated*1000).toLocaleDateString();draw();
